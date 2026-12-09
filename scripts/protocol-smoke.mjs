@@ -147,12 +147,58 @@ async function main() {
   const snakeTick = a.latest('game');
   assert(snakeTick.tick > snakes.tick, '贪吃蛇 tick 持续推进');
 
-  console.log('== 7. 排行榜接口 ==');
+  console.log('== 7. PING / PONG ==');
+  const markPing = a.barrier();
+  const pingAt = Date.now();
+  a.send({ t: 'ping', at: pingAt });
+  const pong = await a.waitFor('pong', () => true, 4000, markPing);
+  assert(pong.at === pingAt, 'ping 回显时间戳');
+  assert(Date.now() - pingAt < 1000, 'RTT 在合理范围');
+
+  console.log('== 8. 断线 30 秒保留座位 ==');
+  const r = makeClient('RECONNECT');
+  await r.open;
+  r.send({ t: 'hello', name: 'RECONNECT' });
+  const welcomeR = await r.waitFor('welcome');
+  const reconnectToken = welcomeR.token;
+
+  const markRejoin = r.barrier();
+  r.send({ t: 'interact', cabinetId: 'pong-b' });
+  const roomR = await r.waitFor('room', () => true, 5000, markRejoin);
+  assert(roomR.room.yourSeat === 0, '重连测试玩家入座 0 号位');
+  await r.waitFor('countdown', () => true, 8000, markRejoin);
+  await r.waitFor('game', () => true, 8000, markRejoin);
+
+  // 模拟网络断开（不走 leaveRoom）
+  r.ws.terminate();
+  await sleep(200);
+
+  const r2 = makeClient('RECONNECT');
+  await r2.open;
+  const markHello = r2.barrier();
+  r2.send({ t: 'hello', name: 'RECONNECT', token: reconnectToken });
+  const welcome2 = await r2.waitFor('welcome', () => true, 6000, markHello);
+  assert(!!welcome2.room, '重连 welcome 带回原房间');
+  assert(welcome2.room.yourSeat === 0, '重连恢复原座位');
+  assert(welcome2.room.seats[0] && welcome2.room.seats[0].away !== true, '座位回到在线状态');
+  assert(welcome2.room.status === 'playing', '对局在断线期间继续');
+  const resumeGame = await r2.waitFor('game', () => true, 6000, markHello);
+  assert(resumeGame.tick > 0, '重连后收到进行中的对局快照');
+
+  const resumeTick = resumeGame.tick;
+  r2.send({ t: 'gameInput', input: 'up' });
+  await sleep(350);
+  const afterResume = r2.latest('game');
+  assert(afterResume.tick > resumeTick, '重连后 tick 继续推进');
+  r2.send({ t: 'leaveRoom' });
+  await r2.waitFor('leftRoom');
+  r2.close();
+
+  console.log('== 9. 排行榜接口 ==');
   const markLb = a.barrier();
   a.send({ t: 'leaderboard', game: 'snake' });
   const lb = await a.waitFor('leaderboard', () => true, 4000, markLb);
   assert(Array.isArray(lb.entries), '排行榜返回数组');
-
   a.close();
   b.close();
   console.log('\n全部通过 ✅');

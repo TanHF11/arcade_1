@@ -55,6 +55,7 @@ const nameInput = $<HTMLInputElement>('name-input');
 const btnEnter = $<HTMLButtonElement>('btn-enter');
 const onlineEl = $('online-count');
 const whoEl = $('who');
+const pingEl = $('ping');
 const touchEl = $('touch-controls');
 const btnSound = $<HTMLButtonElement>('btn-sound');
 
@@ -92,6 +93,14 @@ let touchDir: Dir | null = null;
 
 const boards: Record<GameId, LeaderboardEntry[]> = { pong: [], snake: [] };
 let boardGame: GameId = 'pong';
+
+let pingTimer: ReturnType<typeof setInterval> | null = null;
+let badPingSamples = 0;
+
+function startPing() {
+  if (pingTimer) return;
+  pingTimer = setInterval(() => net.send({ t: 'ping', at: Date.now() }), 3000);
+}
 
 const net = new Net();
 net.token = localStorage.getItem('arcade-token') ?? '';
@@ -203,7 +212,7 @@ function renderRoomHud() {
     const chip = el(
       'span',
       'seat-chip' + (i === roomView!.yourSeat ? ' you' : '') + (seat ? '' : ' empty'),
-      seat ? `${seat.name}${seat.bot ? ' · CPU' : ''}` : '空位',
+      seat ? `${seat.name}${seat.bot ? ' · CPU' : seat.away ? ' · 离线' : ''}` : '空位',
     );
     chip.style.setProperty('--h', String(SEAT_HUES[i]));
     roomHudEl.appendChild(chip);
@@ -299,6 +308,8 @@ nameInput.addEventListener('keydown', (e) => {
 net.onStatus = (s) => {
   if (s === 'closed') {
     showToast('连接断开，正在重连…', 3000);
+    pingEl.textContent = 'PING --';
+    pingEl.classList.remove('warn', 'bad');
     btnEnter.disabled = false;
     btnEnter.textContent = '投币进入';
   }
@@ -317,7 +328,6 @@ net.on('welcome', (m) => {
 
   buffer.clear();
   targetId = null;
-  roomView = null;
   gameKind = null;
   pongState = null;
   pongPrev = null;
@@ -328,17 +338,34 @@ net.on('welcome', (m) => {
   menuEl.classList.add('hidden');
   boardEl.classList.add('hidden');
   helpEl.classList.add('hidden');
-  overEl.classList.add('hidden');
   roomHudEl.classList.add('hidden');
-  cdEl.classList.add('hidden');
   promptEl.classList.add('hidden');
+  overEl.classList.add('hidden');
+  cdEl.classList.add('hidden');
 
   btnEnter.disabled = false;
   btnEnter.textContent = '投币进入';
+  startPing();
 
+  if (m.room) {
+    // 断线重连：回到原房间与原座位
+    roomView = m.room;
+    if (m.room.status === 'playing') gameKind = m.room.game;
+    renderRoomHud();
+    roomHudEl.classList.remove('hidden');
+    setScene('game');
+    sfx.start();
+    showToast('已恢复到原对局');
+    return;
+  }
+
+  roomView = null;
   setScene('hall');
   sfx.start();
   showToast(`欢迎来到 ${SITE_NAME}，${m.name}`);
+  if (isTouch && window.innerHeight > window.innerWidth) {
+    setTimeout(() => showToast('移动端建议横屏游玩，视野更完整', 3500), 2600);
+  }
 });
 
 net.on('hall', (m) => {
@@ -428,6 +455,19 @@ net.on('leaderboard', (m) => {
 });
 
 net.on('notice', (m) => showToast(m.text));
+
+net.on('pong', (m) => {
+  const ms = Math.max(0, Date.now() - m.at);
+  pingEl.textContent = `PING ${ms}ms`;
+  pingEl.classList.toggle('warn', ms > 120 && ms <= 220);
+  pingEl.classList.toggle('bad', ms > 220);
+  if (ms > 250) {
+    badPingSamples++;
+    if (badPingSamples === 3) showToast('网络延迟较高，操作可能略有延迟', 3000);
+  } else {
+    badPingSamples = 0;
+  }
+});
 
 // ---------- 输入 ----------
 

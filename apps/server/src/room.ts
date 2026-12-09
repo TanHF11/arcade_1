@@ -19,7 +19,9 @@ import { addScore, topScores } from './leaderboard';
 import type { Player, RoomHost } from './types';
 import { botPongDir, botSnakeDir } from './bots';
 
-type Seat = { kind: 'human'; pid: string } | { kind: 'bot'; name: string; hue: number };
+type Seat =
+  | { kind: 'human'; pid: string; away?: boolean }
+  | { kind: 'bot'; name: string; hue: number };
 
 type Status = 'waiting' | 'countdown' | 'playing' | 'over';
 
@@ -110,6 +112,43 @@ export class Room {
     this.inputs.set(seat, dir);
   }
 
+  /** 掉线：保留座位，等待重连；围观者直接移除 */
+  markAway(pid: string) {
+    const idx = this.seats.findIndex((s) => s?.kind === 'human' && s.pid === pid);
+    if (idx < 0) {
+      if (this.spectators.delete(pid)) this.broadcastRoom();
+      return;
+    }
+    const seat = this.seats[idx];
+    if (seat?.kind !== 'human' || seat.away) return;
+    this.seats[idx] = { ...seat, away: true };
+    this.inputs.delete(idx);
+    if (this.waitTimer && !this.hasOnlineHuman()) {
+      clearTimeout(this.waitTimer);
+      this.waitTimer = null;
+    }
+    this.broadcastRoom();
+  }
+
+  /** 重连：收回座位并恢复控制 */
+  resumeHuman(pid: string, announce = true) {
+    const idx = this.seats.findIndex((s) => s?.kind === 'human' && s.pid === pid);
+    if (idx < 0) return false;
+    const seat = this.seats[idx];
+    if (seat?.kind !== 'human') return false;
+    if (seat.away) {
+      this.seats[idx] = { kind: 'human', pid };
+      if (this.status === 'waiting') this.scheduleStart();
+    }
+    if (announce) this.broadcastRoom();
+    return true;
+  }
+
+  gameSnapshot(): S2C | null {
+    if (!this.state) return null;
+    return { t: 'game', game: this.game, state: this.state, tick: this.tickCount };
+  }
+
   restartNow() {
     if (this.status !== 'over') return;
     this.resetAfterGame();
@@ -119,13 +158,20 @@ export class Room {
 
   private scheduleStart() {
     if (this.status !== 'waiting' || this.waitTimer) return;
-    if (!this.seats.some((s) => s?.kind === 'human')) return;
+    if (!this.hasOnlineHuman()) return;
     this.waitTimer = setTimeout(() => {
       this.waitTimer = null;
       if (this.status !== 'waiting') return;
+      if (!this.hasOnlineHuman()) return;
       this.fillBots();
       this.startCountdown();
     }, WAIT_BEFORE_BOTS_MS);
+  }
+
+  private hasOnlineHuman() {
+    return this.seats.some(
+      (s) => s?.kind === 'human' && this.host.getPlayer(s.pid)?.online === true,
+    );
   }
 
   private fillBots() {
@@ -172,6 +218,13 @@ export class Room {
     const dirs = this.seats.map((seat, i) => {
       if (!seat) return null;
       if (seat.kind === 'bot') {
+        return this.game === 'pong'
+          ? botPongDir(st as PongState, i)
+          : botSnakeDir(st as SnakeState, i);
+      }
+      const p = this.host.getPlayer(seat.pid);
+      // 掉线宽限期内由 CPU 接管
+      if (seat.away || !p?.online) {
         return this.game === 'pong'
           ? botPongDir(st as PongState, i)
           : botSnakeDir(st as SnakeState, i);
@@ -302,12 +355,24 @@ export class Room {
       if (!seat) return null;
       if (seat.kind === 'bot') return { name: seat.name, bot: true, score: this.scoreOf(i) };
       const p = this.host.getPlayer(seat.pid);
-      return { name: p?.name ?? '???', bot: false, score: this.scoreOf(i) };
+      return {
+        name: p?.name ?? '???',
+        bot: false,
+        score: this.scoreOf(i),
+        away: !!seat.away || !p?.online,
+      };
     });
   }
 
   humanSeatedCount() {
     return this.seats.filter((s) => s?.kind === 'human').length;
+  }
+
+  /** 当前在线且坐着的真人数量（用于大厅 LIVE 人数） */
+  onlineHumanCount() {
+    return this.seats.filter(
+      (s) => s?.kind === 'human' && this.host.getPlayer(s.pid)?.online === true,
+    ).length;
   }
 
   humanNames(): string[] {
@@ -334,7 +399,7 @@ export class Room {
     for (const pid of this.spectators) this.host.send(pid, msg);
   }
 
-  private broadcastRoom() {
+  broadcastRoom() {
     for (const s of this.seats) if (s?.kind === 'human') this.host.send(s.pid, { t: 'room', room: this.viewFor(s.pid) });
     for (const pid of this.spectators) this.host.send(pid, { t: 'room', room: this.viewFor(pid) });
   }

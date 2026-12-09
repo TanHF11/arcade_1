@@ -30,6 +30,8 @@ export interface SeatView {
   name: string;
   bot: boolean;
   score: number;
+  /** 玩家掉线、座位处于宽限期 */
+  away?: boolean;
 }
 
 export interface RoomView {
@@ -68,7 +70,17 @@ export type C2S =
   | { t: 'ping'; at: number };
 
 export type S2C =
-  | { t: 'welcome'; id: string; token: string; name: string; hue: number; x: number; y: number }
+  | {
+      t: 'welcome';
+      id: string;
+      token: string;
+      name: string;
+      hue: number;
+      x: number;
+      y: number;
+      /** 断线重连时带回原房间 */
+      room?: RoomView;
+    }
   | { t: 'hall'; snap: HallSnapshot }
   | { t: 'room'; room: RoomView }
   | { t: 'countdown'; sec: number }

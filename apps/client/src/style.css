@@ -154,6 +154,23 @@ body::before {
   text-shadow: 0 0 8px rgba(34, 231, 255, 0.6);
 }
 
+.ping {
+  color: var(--green);
+  font-size: 8px;
+  text-shadow: 0 0 8px rgba(92, 255, 157, 0.5);
+  transition: color 0.2s ease;
+}
+
+.ping.warn {
+  color: var(--gold);
+  text-shadow: 0 0 8px rgba(255, 211, 77, 0.6);
+}
+
+.ping.bad {
+  color: #ff5c7a;
+  text-shadow: 0 0 8px rgba(255, 92, 122, 0.7);
+}
+
 .hud-btn {
   font: inherit;
   font-size: 8px;
@@ -743,7 +760,7 @@ h2 {
 #stick {
   position: absolute;
   left: 22px;
-  bottom: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   width: 104px;
   height: 104px;
   border-radius: 50%;
@@ -770,7 +787,7 @@ h2 {
 .touch-right {
   position: absolute;
   right: 22px;
-  bottom: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 10px;

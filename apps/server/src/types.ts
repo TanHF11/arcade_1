@@ -12,7 +12,10 @@ export interface Player {
   dir: Dir | null;
   emote: string | null;
   emoteUntil: number;
-  ws: WebSocket;
+  ws: WebSocket | null;
+  online: boolean;
+  /** 掉线后保留座位的宽限计时器 */
+  graceTimer: ReturnType<typeof setTimeout> | null;
   room: Room | null;
   seat: number;
   spectator: boolean;

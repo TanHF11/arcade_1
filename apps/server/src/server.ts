@@ -25,6 +25,7 @@ import type { Player, RoomHost } from './types';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3001);
+const GRACE_MS = Number(process.env.SESSION_GRACE_MS || 30000);
 const CLIENT_DIST =
   process.env.CLIENT_DIST || path.resolve(__dirname, '../../client/dist');
 
@@ -36,8 +37,9 @@ const HUES = [186, 320, 52, 128, 220, 280, 20];
 
 function send(pid: string, msg: S2C) {
   const p = players.get(pid);
-  if (!p) return;
-  if (p.ws.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify(msg));
+  const ws = p?.ws;
+  if (!ws) return;
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
 
 const host: RoomHost = {
@@ -121,7 +123,10 @@ function handleMessage(p: Player, raw: WebSocket.RawData) {
 
 function buildSnapshot(): HallSnapshot {
   const list: HallPlayerView[] = [];
+  let online = 0;
   for (const p of players.values()) {
+    if (!p.online) continue;
+    online++;
     if (p.room) continue;
     list.push({
       id: p.id,
@@ -136,24 +141,29 @@ function buildSnapshot(): HallSnapshot {
   const cabinets: CabinetStatus[] = CABINETS.map((c) => {
     const r = rooms.get(c.id);
     if (!r) return { id: c.id, status: 'idle', players: 0, names: [] };
-    return { id: c.id, status: r.status, players: r.humanSeatedCount(), names: r.humanNames() };
+    return {
+      id: c.id,
+      status: r.status,
+      players: r.onlineHumanCount(),
+      names: r.humanNames(),
+    };
   });
-  return { t: Date.now(), online: players.size, players: list, cabinets };
+  return { t: Date.now(), online, players: list, cabinets };
 }
 
 setInterval(() => {
   const dt = HALL_TICK_MS / 1000;
   const now = Date.now();
   for (const p of players.values()) {
-    if (p.room) continue;
+    if (p.room || !p.online) continue;
     stepWalker(p, p.dir, dt);
     if (p.emote && p.emoteUntil < now) p.emote = null;
   }
 
   const data = JSON.stringify({ t: 'hall', snap: buildSnapshot() } satisfies S2C);
   for (const p of players.values()) {
-    if (p.room) continue;
-    if (p.ws.readyState === WebSocket.OPEN) p.ws.send(data);
+    if (p.room || !p.online) continue;
+    if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(data);
   }
 }, HALL_TICK_MS);
 
@@ -276,18 +286,52 @@ wss.on('connection', (ws) => {
       const hue = known?.hue ?? HUES[Math.floor(Math.random() * HUES.length)];
       const name = sanitizeName(typeof msg.name === 'string' ? msg.name : '') || known?.name || 'PLAYER';
 
-      const prev = players.get(id);
-      if (prev) {
-        if (prev.room) prev.room.leaveHuman(prev.id);
-        players.delete(prev.id);
-        try {
-          prev.ws.close(4001, 'replaced');
-        } catch {
-          /* 忽略 */
+      tokens.set(token, { id, name, hue });
+
+      const existing = players.get(id);
+      if (existing) {
+        // 同一 token 断线重连 / 多开：接管旧连接并恢复房间
+        if (existing.graceTimer) {
+          clearTimeout(existing.graceTimer);
+          existing.graceTimer = null;
         }
+        const oldWs = existing.ws;
+        existing.ws = ws;
+        existing.online = true;
+        existing.name = name;
+        existing.hue = hue;
+        existing.dir = null;
+        player = existing;
+
+        if (oldWs && oldWs !== ws) {
+          try {
+            oldWs.close(4001, 'replaced');
+          } catch {
+            /* 忽略 */
+          }
+        }
+
+        const room = existing.room;
+        if (room) room.resumeHuman(id, false);
+        send(id, {
+          t: 'welcome',
+          id,
+          token,
+          name,
+          hue,
+          x: existing.x,
+          y: existing.y,
+          room: room ? room.viewFor(id) : undefined,
+        });
+        if (room) {
+          room.broadcastRoom();
+          const snap = room.gameSnapshot();
+          if (snap) send(id, snap);
+        }
+        send(id, { t: 'hall', snap: buildSnapshot() });
+        return;
       }
 
-      tokens.set(token, { id, name, hue });
       const p: Player = {
         id,
         token,
@@ -299,6 +343,8 @@ wss.on('connection', (ws) => {
         emote: null,
         emoteUntil: 0,
         ws,
+        online: true,
+        graceTimer: null,
         room: null,
         seat: -1,
         spectator: false,
@@ -317,6 +363,26 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     if (!player) return;
     if (players.get(player.id) !== player) return;
+    // 已被同一 token 的新连接接管
+    if (player.ws !== ws) return;
+
+    player.online = false;
+    player.ws = null;
+    player.dir = null;
+    player.emote = null;
+
+    // 坐着的玩家保留 30 秒座位，期间由 CPU 接管
+    if (player.room && player.seat >= 0) {
+      player.room.markAway(player.id);
+      player.graceTimer = setTimeout(() => {
+        player!.graceTimer = null;
+        if (player!.online) return;
+        if (player!.room) player!.room.leaveHuman(player!.id);
+        players.delete(player!.id);
+      }, GRACE_MS);
+      return;
+    }
+
     if (player.room) player.room.leaveHuman(player.id);
     players.delete(player.id);
   });

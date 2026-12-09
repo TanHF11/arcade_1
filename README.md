@@ -6,6 +6,8 @@
 - **NEON PONG**：1v1 实时对战，先得 7 分获胜
 - **BYTE SNAKE**：4 人同场贪吃蛇，撞墙 / 撞蛇身出局
 - **联机**：服务端权威模拟，房间自动匹配，无人时 CPU 补位，支持围观
+- **断线保护**：掉线后 30 秒保留座位（CPU 代打），重连直接回到原对局
+- **状态反馈**：HUD 实时显示 PING，弱网给出提示
 - **排行榜**：JSON 文件持久化（零原生依赖），结算后自动写入
 - **氛围**：CRT 扫描线、霓虹灯牌、像素字体、Web Audio 合成音效
 
@@ -90,7 +92,7 @@ arcade_1/
 npm run typecheck
 
 # 需要先启动服务端（npm start）
-npm run smoke:protocol   # 双 WebSocket 客户端：登录、入座、倒计时、输入、CPU 接管、离开
+npm run smoke:protocol   # 双 WebSocket 客户端：登录、入座、倒计时、输入、CPU 接管、离开、PING、断线重连
 npm run smoke:full       # 完整打完一局 Pong，验证结算与排行榜写入（约 45s）
 npm run smoke:visual     # 无头 Chrome：真实点击/键盘走完大厅 -> 机台 -> Pong -> 排行榜 -> Snake，截图到 .preview/
 ```
@@ -104,6 +106,7 @@ npm run smoke:visual     # 无头 Chrome：真实点击/键盘走完大厅 -> �
 | `PORT` | `3001` | 服务端端口 |
 | `DATA_DIR` | `apps/server/data` | 排行榜存档目录 |
 | `CLIENT_DIST` | `apps/client/dist` | 生产环境静态文件目录 |
+| `SESSION_GRACE_MS` | `30000` | 断线保留座位的宽限时间（毫秒） |
 | `CHROME` | Chrome 默认安装路径 | 视觉测试用的浏览器路径 |
 
 ## 部署
@@ -120,7 +123,7 @@ TLS 由平台或反向代理负责；客户端会自动使用 `wss://`。
 
 ## 已知限制 / 后续方向
 
-- 断线重连会回到大厅（座位不保留），可增加 30 秒会话宽限
+- 超过 30 秒宽限期后座位释放；断线恢复不支持跨服务器实例
 - 排行榜为单机 JSON 文件，多人规模可换 Redis / SQLite
 - 暂无好友、私密房间、每日挑战、金币与机台皮肤
 - 围观人数不做上限，后续可按机台限流

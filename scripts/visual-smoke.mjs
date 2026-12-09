@@ -218,6 +218,9 @@ async function main() {
   const dbg3 = await evaluate('window.__arcadeDebug');
   assert(dbg3.game === 'pong', '开局游戏为 NEON PONG');
   assert(dbg3.tick > 0, `服务端 tick 推进中 (tick=${dbg3.tick})`);
+  await waitFor('PING 显示', `/PING \\d+ms/.test(document.getElementById('ping').textContent)`, 8000);
+  const pingText = await evaluate(`document.getElementById('ping').textContent`);
+  assert(/PING \d+ms/.test(pingText), `HUD 显示延迟 (${pingText})`);
   await shot('05-pong-playing');
 
   // 5. 操作球拍
