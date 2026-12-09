@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
+import QRCode from 'qrcode';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
   CABINET_BY_ID,
@@ -35,6 +36,151 @@ const tokens = new Map<string, { id: string; name: string; hue: number }>();
 const rooms = new Map<string, Room>();
 
 const HUES = [186, 320, 52, 128, 220, 280, 20];
+
+interface LanAddress {
+  name: string;
+  ip: string;
+}
+
+function lanAddresses(): LanAddress[] {
+  const out: LanAddress[] = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const net of list ?? []) {
+      if (net.family === 'IPv4' && !net.internal) out.push({ name, ip: net.address });
+    }
+  }
+  return out;
+}
+
+function isPreferredIface(name: string) {
+  return /wlan|wi-?fi|无线|以太网|ethernet/i.test(name);
+}
+
+function sortedLanAddresses() {
+  return lanAddresses().sort(
+    (a, b) => Number(isPreferredIface(b.name)) - Number(isPreferredIface(a.name)),
+  );
+}
+
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"']/g, (ch) => {
+    switch (ch) {
+      case '&':
+        return '&amp;';
+      case '<':
+        return '&lt;';
+      case '>':
+        return '&gt;';
+      case '"':
+        return '&quot;';
+      default:
+        return '&#39;';
+    }
+  });
+}
+
+async function serveQrPage(req: http.IncomingMessage, res: http.ServerResponse) {
+  const host = req.headers.host ?? '';
+  const hostPort = host.split(':').pop() ?? '';
+  const port = /^\d{2,5}$/.test(hostPort) ? hostPort : String(PORT);
+  const addresses = sortedLanAddresses();
+
+  try {
+    const cards = await Promise.all(
+      addresses.map(async (addr) => {
+        const url = `http://${addr.ip}:${port}`;
+        const svg = await QRCode.toString(url, {
+          type: 'svg',
+          margin: 1,
+          width: 220,
+          color: { dark: '#0b0419', light: '#f6f1ff' },
+        });
+        return { ...addr, url, svg, preferred: isPreferredIface(addr.name) };
+      }),
+    );
+
+    const cardsHtml = cards.length
+      ? cards
+          .map(
+            (card) => `
+        <a class="card" href="${card.url}" target="_blank" rel="noopener">
+          <div class="qr">${card.svg}</div>
+          <div class="meta">
+            <div class="iface">${escapeHtml(card.name)}${card.preferred ? ' <b>推荐</b>' : ''}</div>
+            <div class="url">${card.url}</div>
+          </div>
+        </a>`,
+          )
+          .join('')
+      : '<p class="empty">没有检测到可用的局域网 IPv4 地址，请先连接 Wi-Fi 或热点。</p>';
+
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(`<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>8-BIT 夜厅 · 手机扫码进入</title>
+<style>
+  :root { --pink:#ff2fd0; --cyan:#22e7ff; --ink:#efe9ff; --dim:#9d8fc4; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--ink);
+    font-family: 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+    background:
+      radial-gradient(60% 50% at 50% 0%, rgba(255,47,208,.18), transparent 70%),
+      radial-gradient(50% 50% at 10% 100%, rgba(34,231,255,.12), transparent 70%),
+      #070310;
+    display: flex; justify-content: center; padding: 40px 18px 60px;
+  }
+  main { width: min(980px, 100%); }
+  .kicker { color: var(--cyan); letter-spacing: 4px; font-size: 12px; }
+  h1 {
+    margin: 10px 0 8px; font-size: clamp(26px, 5vw, 42px); color: #fff;
+    text-shadow: 0 0 18px var(--pink), 0 0 44px rgba(255,47,208,.6);
+  }
+  .sub { color: var(--dim); line-height: 1.8; font-size: 14px; margin: 0 0 26px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .card {
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+    text-decoration: none; color: inherit; text-align: center;
+    background: rgba(16,7,34,.92); border: 1px solid rgba(34,231,255,.28);
+    padding: 18px 16px; transition: border-color .15s, transform .15s;
+  }
+  .card:hover { border-color: var(--pink); transform: translateY(-2px); }
+  .qr { width: 168px; flex: none; background: #f6f1ff; padding: 7px; border-radius: 4px; }
+  .qr svg { width: 100%; height: auto; display: block; }
+  .meta { width: 100%; }
+  .iface { color: var(--cyan); font-size: 13px; margin-bottom: 6px; word-break: break-word; }
+  .iface b { color: #12051f; background: var(--pink); padding: 1px 6px; border-radius: 2px; font-size: 11px; }
+  .url { color: var(--ink); font-family: ui-monospace, Consolas, monospace; font-size: 13px; word-break: break-all; }
+  .tip { margin-top: 28px; color: var(--dim); font-size: 13px; line-height: 1.9; }
+  .back { margin-top: 18px; }
+  .back a { color: var(--cyan); text-decoration: none; border-bottom: 1px solid rgba(34,231,255,.4); }
+  .empty { color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">8-BIT 夜厅 · LAN ACCESS</div>
+  <h1>手机扫码进入</h1>
+  <p class="sub">手机与这台电脑连接同一个 Wi-Fi / 热点，用相机扫码即可进入大厅。<br />
+  每个二维码对应一块网卡，优先使用标注「推荐」的那个。</p>
+  <div class="grid">${cardsHtml}</div>
+  <p class="tip">
+    打不开时检查：手机与电脑是否在同一网络 · Windows 防火墙是否放行 Node.js ·
+    路由器/热点是否开启 AP 隔离。当前端口：${escapeHtml(port)}。
+  </p>
+  <p class="back"><a href="/">直接在本机打开大厅 →</a></p>
+</main>
+</body>
+</html>`);
+  } catch (err) {
+    console.error('[qr] generate failed', err);
+    res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end('QR generate failed');
+  }
+}
 
 function send(pid: string, msg: S2C) {
   const p = players.get(pid);
@@ -225,6 +371,10 @@ function serveStatic(pathname: string, res: http.ServerResponse) {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
+  if (url.pathname === '/qr') {
+    void serveQrPage(req, res);
+    return;
+  }
   if (url.pathname === '/api/health') {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ ok: true, online: players.size, rooms: rooms.size }));
@@ -395,11 +545,9 @@ wss.on('connection', (ws) => {
 
 server.listen(PORT, () => {
   console.log(`[8-BIT 夜厅] server listening on http://localhost:${PORT}`);
-  for (const [name, list] of Object.entries(os.networkInterfaces())) {
-    for (const net of list ?? []) {
-      if (net.family !== 'IPv4' || net.internal) continue;
-      console.log(`[8-BIT 夜厅] LAN: http://${net.address}:${PORT}  (${name})`);
-    }
+  for (const addr of sortedLanAddresses()) {
+    console.log(`[8-BIT 夜厅] LAN: http://${addr.ip}:${PORT}  (${addr.name})`);
   }
+  console.log(`[8-BIT 夜厅] QR:  http://localhost:${PORT}/qr`);
   console.log(`[8-BIT 夜厅] client dist: ${CLIENT_DIST}`);
 });

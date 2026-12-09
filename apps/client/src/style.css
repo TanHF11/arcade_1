@@ -183,6 +183,12 @@ body::before {
   transition: all 0.15s ease;
 }
 
+a.hud-btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .hud-btn:hover {
   background: rgba(34, 231, 255, 0.16);
   box-shadow: 0 0 14px rgba(34, 231, 255, 0.5);

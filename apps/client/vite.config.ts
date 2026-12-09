@@ -9,6 +9,12 @@ export default defineConfig({
         target: 'ws://localhost:3001',
         ws: true,
       },
+      '/qr': {
+        target: 'http://localhost:3001',
+      },
+      '/api': {
+        target: 'http://localhost:3001',
+      },
     },
   },
   build: {
