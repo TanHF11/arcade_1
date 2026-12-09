@@ -13,7 +13,7 @@ export const INTERACT_RANGE = 100;
 
 export const SPAWN = { x: WORLD.w / 2, y: WORLD.h / 2 };
 
-export type GameId = 'pong' | 'snake';
+export type GameId = 'pong' | 'snake' | 'breakout';
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
 export interface CabinetDef {
@@ -28,7 +28,7 @@ export interface CabinetDef {
   hue: number;
 }
 
-export const CABINET_SIZE = { w: 108, h: 78 };
+export const CABINET_SIZE = { w: 104, h: 78 };
 
 export const CABINETS: CabinetDef[] = [
   {
@@ -36,18 +36,29 @@ export const CABINETS: CabinetDef[] = [
     game: 'pong',
     name: 'NEON PONG',
     sub: '1V1 光速对打',
-    x: 360,
+    x: 352,
     y: 210,
     w: CABINET_SIZE.w,
     h: CABINET_SIZE.h,
     hue: 320,
   },
   {
+    id: 'breakout-a',
+    game: 'breakout',
+    name: 'PIXEL BREAKOUT',
+    sub: '1V1 清砖竞速',
+    x: 508,
+    y: 210,
+    w: CABINET_SIZE.w,
+    h: CABINET_SIZE.h,
+    hue: 42,
+  },
+  {
     id: 'pong-b',
     game: 'pong',
     name: 'NEON PONG',
     sub: '1V1 光速对打',
-    x: 652,
+    x: 664,
     y: 210,
     w: CABINET_SIZE.w,
     h: CABINET_SIZE.h,
@@ -58,18 +69,29 @@ export const CABINETS: CabinetDef[] = [
     game: 'snake',
     name: 'BYTE SNAKE',
     sub: '4 人同场博弈',
-    x: 360,
+    x: 352,
     y: 352,
     w: CABINET_SIZE.w,
     h: CABINET_SIZE.h,
     hue: 168,
   },
   {
+    id: 'breakout-b',
+    game: 'breakout',
+    name: 'PIXEL BREAKOUT',
+    sub: '1V1 清砖竞速',
+    x: 508,
+    y: 352,
+    w: CABINET_SIZE.w,
+    h: CABINET_SIZE.h,
+    hue: 42,
+  },
+  {
     id: 'snake-b',
     game: 'snake',
     name: 'BYTE SNAKE',
     sub: '4 人同场博弈',
-    x: 652,
+    x: 664,
     y: 352,
     w: CABINET_SIZE.w,
     h: CABINET_SIZE.h,

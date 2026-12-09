@@ -7,7 +7,7 @@ const FILE = path.join(DATA_DIR, 'leaderboard.json');
 
 type Store = Record<string, LeaderboardEntry[]>;
 
-let store: Store = { pong: [], snake: [] };
+let store: Store = { pong: [], snake: [], breakout: [] };
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 function load() {

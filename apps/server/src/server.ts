@@ -79,7 +79,7 @@ function handleMessage(p: Player, raw: WebSocket.RawData) {
       if (!cab) return;
       let room = rooms.get(cab.id);
       if (!room) {
-        room = new Room(cab.id, cab.game, cab.game === 'pong' ? 2 : 4, host);
+        room = new Room(cab.id, cab.game, cab.game === 'snake' ? 4 : 2, host);
         rooms.set(cab.id, room);
       }
       room.addHuman(p);
@@ -337,7 +337,7 @@ wss.on('connection', (ws) => {
         token,
         name,
         hue,
-        x: SPAWN.x + (Math.random() * 120 - 60),
+        x: SPAWN.x + (Math.random() * 60 - 30),
         y: SPAWN.y,
         dir: null,
         emote: null,

@@ -5,6 +5,7 @@
 - **大厅**：可走动的 2D 像素大厅，实时看到其他玩家、表情气泡、机台上的 LIVE 状态
 - **NEON PONG**：1v1 实时对战，先得 7 分获胜
 - **BYTE SNAKE**：4 人同场贪吃蛇，撞墙 / 撞蛇身出局
+- **PIXEL BREAKOUT**：1v1 双半场打砖块，先清空自己半场 20 块砖获胜
 - **联机**：服务端权威模拟，房间自动匹配，无人时 CPU 补位，支持围观
 - **断线保护**：掉线后 30 秒保留座位（CPU 代打），重连直接回到原对局
 - **状态反馈**：HUD 实时显示 PING，弱网给出提示
@@ -41,10 +42,10 @@ npm start
 | `1` ~ `5` | 发送表情 |
 | `R` | 结算界面再来一局 |
 
-- 机台最多 2 人（Pong）或 4 人（Snake），满座后进入围观席
+- 机台最多 2 人（Pong / Breakout）或 4 人（Snake），满座后进入围观席
 - 等待 3.5 秒会填充 CPU 并进入 3 秒倒计时，保证随时可以演示
 - 中途离开时座位由 CPU 接管；对局结束 12 秒后自动重开
-- 手机端：左下虚拟摇杆移动，右下按钮互动 / 离开
+- 手机端：左下虚拟摇杆移动 / 控制球拍，右下按钮互动 / 离开
 
 ## 架构
 
@@ -57,7 +58,8 @@ arcade_1/
 │     ├─ protocol.ts         # C2S / S2C 消息类型
 │     └─ games/
 │        ├─ pong.ts          # 球拍、反弹、计分（纯函数 stepPong）
-│        └─ snake.ts         # 转向、碰撞、食物、胜负（纯函数 stepSnake）
+│        ├─ snake.ts         # 转向、碰撞、食物、胜负（纯函数 stepSnake）
+│        └─ breakout.ts      # 双半场砖块、球拍、失球重发（纯函数 stepBreakout）
 ├─ apps/server/              # Node + ws
 │  └─ src/
 │     ├─ server.ts           # HTTP 静态托管 + WS 接入 + 大厅广播
@@ -94,7 +96,7 @@ npm run typecheck
 # 需要先启动服务端（npm start）
 npm run smoke:protocol   # 双 WebSocket 客户端：登录、入座、倒计时、输入、CPU 接管、离开、PING、断线重连
 npm run smoke:full       # 完整打完一局 Pong，验证结算与排行榜写入（约 45s）
-npm run smoke:visual     # 无头 Chrome：真实点击/键盘走完大厅 -> 机台 -> Pong -> 排行榜 -> Snake，截图到 .preview/
+npm run smoke:visual     # 无头 Chrome：大厅 -> Pong -> 排行榜 -> Snake -> Breakout，截图到 .preview/
 ```
 
 `smoke:visual` 使用本机 Chrome（可用 `CHROME` 环境变量指定路径），需要先 `npm run build` 并启动服务端。

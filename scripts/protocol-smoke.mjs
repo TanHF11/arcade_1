@@ -75,7 +75,7 @@ async function main() {
   assert(wa.name === 'ALPHA' && wa.token.length > 10, 'ALPHA 获得 welcome 与匿名 token');
   const hall = await a.waitFor('hall');
   assert(hall.snap.players.some((p) => p.name === 'ALPHA'), '大厅快照包含自己');
-  assert(hall.snap.cabinets.length === 4, '快照包含 4 台机台');
+  assert(hall.snap.cabinets.length === 6, '快照包含 6 台机台');
 
   console.log('== 2. 双人入座 NEON PONG ==');
   a.send({ t: 'interact', cabinetId: 'pong-a' });
@@ -146,6 +146,8 @@ async function main() {
   await sleep(400);
   const snakeTick = a.latest('game');
   assert(snakeTick.tick > snakes.tick, '贪吃蛇 tick 持续推进');
+  a.send({ t: 'leaveRoom' });
+  await a.waitFor('leftRoom');
 
   console.log('== 7. PING / PONG ==');
   const markPing = a.barrier();
@@ -155,7 +157,26 @@ async function main() {
   assert(pong.at === pingAt, 'ping 回显时间戳');
   assert(Date.now() - pingAt < 1000, 'RTT 在合理范围');
 
-  console.log('== 8. 断线 30 秒保留座位 ==');
+  console.log('== 8. PIXEL BREAKOUT 1v1 ==');
+  const markBr = a.barrier();
+  a.send({ t: 'interact', cabinetId: 'breakout-a' });
+  const brRoom = await a.waitFor('room', () => true, 5000, markBr);
+  assert(brRoom.room.game === 'breakout' && brRoom.room.capacity === 2, '进入 1v1 打砖块机台');
+  await a.waitFor('countdown', () => true, 8000, markBr);
+  const brGame = await a.waitFor('game', (m) => m.game === 'breakout', 8000, markBr);
+  assert(brGame.state.halves.length === 2, '对局包含左右两个半场');
+  assert(brGame.state.halves[0].bricks.length === 20, '每个半场 20 块砖');
+  const paddleBefore = brGame.state.halves[0].paddle;
+  a.send({ t: 'gameInput', input: 'left' });
+  await sleep(400);
+  a.send({ t: 'gameInput', input: null });
+  const brLatest = a.latest('game');
+  assert(brLatest.state.halves[0].paddle < paddleBefore, '打砖块球拍向左移动');
+  assert(brLatest.tick > brGame.tick, '打砖块 tick 持续推进');
+  a.send({ t: 'leaveRoom' });
+  await a.waitFor('leftRoom');
+
+  console.log('== 9. 断线 30 秒保留座位 ==');
   const r = makeClient('RECONNECT');
   await r.open;
   r.send({ t: 'hello', name: 'RECONNECT' });
@@ -194,7 +215,7 @@ async function main() {
   await r2.waitFor('leftRoom');
   r2.close();
 
-  console.log('== 9. 排行榜接口 ==');
+  console.log('== 10. 排行榜接口 ==');
   const markLb = a.barrier();
   a.send({ t: 'leaderboard', game: 'snake' });
   const lb = await a.waitFor('leaderboard', () => true, 4000, markLb);

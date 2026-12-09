@@ -1,11 +1,16 @@
 import {
+  BREAKOUT,
   PONG,
   SEAT_HUES,
   SNAKE,
+  breakoutSeatScore,
+  createBreakoutState,
   createPongState,
   createSnakeState,
+  stepBreakout,
   stepPong,
   stepSnake,
+  type BreakoutState,
   type Dir,
   type GameId,
   type GameOverResult,
@@ -17,7 +22,7 @@ import {
 } from '@arcade/shared';
 import { addScore, topScores } from './leaderboard';
 import type { Player, RoomHost } from './types';
-import { botPongDir, botSnakeDir } from './bots';
+import { botBreakoutDir, botPongDir, botSnakeDir } from './bots';
 
 type Seat =
   | { kind: 'human'; pid: string; away?: boolean }
@@ -36,7 +41,7 @@ export class Room {
   seats: (Seat | null)[];
   spectators = new Set<string>();
   status: Status = 'waiting';
-  state: PongState | SnakeState | null = null;
+  state: PongState | SnakeState | BreakoutState | null = null;
 
   private inputs = new Map<number, Dir | null>();
   private loop: ReturnType<typeof setInterval> | null = null;
@@ -203,12 +208,29 @@ export class Room {
     this.fillBots();
     this.inputs.clear();
     this.tickCount = 0;
-    this.state = this.game === 'pong' ? createPongState() : createSnakeState(this.capacity);
+    this.state =
+      this.game === 'pong'
+        ? createPongState()
+        : this.game === 'breakout'
+          ? createBreakoutState()
+          : createSnakeState(this.capacity);
     this.status = 'playing';
     console.log(`[room] ${this.cabinetId} start ${this.game} (${this.humanSeatedCount()} human / ${this.capacity})`);
     this.broadcastRoom();
     this.broadcast({ t: 'game', game: this.game, state: this.state, tick: 0 });
-    this.loop = setInterval(this.tickFn, this.game === 'pong' ? PONG.tickMs : SNAKE.tickMs);
+    this.loop = setInterval(this.tickFn, this.tickMs);
+  }
+
+  private get tickMs() {
+    if (this.game === 'pong') return PONG.tickMs;
+    if (this.game === 'breakout') return BREAKOUT.tickMs;
+    return SNAKE.tickMs;
+  }
+
+  private botDir(st: PongState | SnakeState | BreakoutState, seat: number): Dir | null {
+    if (this.game === 'pong') return botPongDir(st as PongState, seat);
+    if (this.game === 'snake') return botSnakeDir(st as SnakeState, seat);
+    return botBreakoutDir(st as BreakoutState, seat);
   }
 
   private tickFn = () => {
@@ -217,28 +239,21 @@ export class Room {
 
     const dirs = this.seats.map((seat, i) => {
       if (!seat) return null;
-      if (seat.kind === 'bot') {
-        return this.game === 'pong'
-          ? botPongDir(st as PongState, i)
-          : botSnakeDir(st as SnakeState, i);
-      }
+      if (seat.kind === 'bot') return this.botDir(st, i);
       const p = this.host.getPlayer(seat.pid);
       // 掉线宽限期内由 CPU 接管
-      if (seat.away || !p?.online) {
-        return this.game === 'pong'
-          ? botPongDir(st as PongState, i)
-          : botSnakeDir(st as SnakeState, i);
-      }
+      if (seat.away || !p?.online) return this.botDir(st, i);
       return this.inputs.get(i) ?? null;
     });
 
     this.tickCount++;
     if (this.game === 'pong') stepPong(st as PongState, dirs);
-    else stepSnake(st as SnakeState, dirs);
+    else if (this.game === 'snake') stepSnake(st as SnakeState, dirs);
+    else stepBreakout(st as BreakoutState, dirs);
 
     this.broadcast({ t: 'game', game: this.game, state: st, tick: this.tickCount });
 
-    if ((st as PongState | SnakeState).winner !== null) this.finish();
+    if ((st as PongState | SnakeState | BreakoutState).winner !== null) this.finish();
   };
 
   private finish() {
@@ -247,7 +262,7 @@ export class Room {
       this.loop = null;
     }
     this.status = 'over';
-    const st = this.state as PongState | SnakeState;
+    const st = this.state as PongState | SnakeState | BreakoutState;
     const seats = this.seatViews();
 
     seats.forEach((view, i) => {
@@ -347,6 +362,7 @@ export class Room {
     const st = this.state;
     if (!st) return 0;
     if (this.game === 'pong') return (st as PongState).scores[i] ?? 0;
+    if (this.game === 'breakout') return breakoutSeatScore(st as BreakoutState, i);
     return ((st as SnakeState).snakes[i]?.cells.length ?? 0) * 10;
   }
 

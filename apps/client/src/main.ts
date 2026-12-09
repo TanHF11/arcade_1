@@ -12,6 +12,7 @@ import {
   stepWalker,
   type CabinetDef,
   type CabinetStatus,
+  type BreakoutState,
   type Dir,
   type GameId,
   type GameOverResult,
@@ -26,6 +27,7 @@ import { HallBuffer } from './hall/buffer';
 import { drawHall } from './hall/render';
 import { drawPong, resetPongTrail } from './games/pong';
 import { drawSnake } from './games/snake';
+import { drawBreakout } from './games/breakout';
 import { sfx } from './audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -80,6 +82,7 @@ let pongState: PongState | null = null;
 let pongPrev: PongState | null = null;
 let pongRecvAt = 0;
 let snakeState: SnakeState | null = null;
+let breakoutState: BreakoutState | null = null;
 let lastGameTick = 0;
 let gameOverResult: GameOverResult | null = null;
 let targetId: string | null = null;
@@ -88,10 +91,12 @@ let hintDismissed = false;
 
 const held = new Set<Dir>();
 const pongHeld = new Set<Dir>();
+const breakoutHeld = new Set<Dir>();
 let lastDirKey: Dir | null = null;
 let touchDir: Dir | null = null;
+let lastTouchGameDir: Dir | null = null;
 
-const boards: Record<GameId, LeaderboardEntry[]> = { pong: [], snake: [] };
+const boards: Record<GameId, LeaderboardEntry[]> = { pong: [], snake: [], breakout: [] };
 let boardGame: GameId = 'pong';
 
 let pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -99,6 +104,7 @@ let badPingSamples = 0;
 
 function startPing() {
   if (pingTimer) return;
+  net.send({ t: 'ping', at: Date.now() });
   pingTimer = setInterval(() => net.send({ t: 'ping', at: Date.now() }), 3000);
 }
 
@@ -121,6 +127,8 @@ function setScene(next: Scene) {
   }
   if (next === 'hall') {
     pongHeld.clear();
+    breakoutHeld.clear();
+    lastTouchGameDir = null;
     resetPongTrail();
   }
   if (next !== 'hall') lastSentDir = null;
@@ -174,6 +182,7 @@ function toggleBoard() {
   boardEl.classList.remove('hidden');
   net.send({ t: 'leaderboard', game: 'pong' });
   net.send({ t: 'leaderboard', game: 'snake' });
+  net.send({ t: 'leaderboard', game: 'breakout' });
   renderBoard();
 }
 
@@ -239,7 +248,15 @@ function showGameOver(r: GameOverResult) {
         : `${r.seats[r.winner]?.name ?? '???'} WINS`;
   overContent.appendChild(el('div', 'over-title', title));
   overContent.appendChild(
-    el('div', 'over-sub', r.game === 'pong' ? '先得 7 分者获胜 · 按 R 再来一局' : '最后存活者获胜 · 按 R 再来一局'),
+    el(
+      'div',
+      'over-sub',
+      r.game === 'pong'
+        ? '先得 7 分者获胜 · 按 R 再来一局'
+        : r.game === 'breakout'
+          ? '先清空砖块者获胜 · 按 R 再来一局'
+          : '最后存活者获胜 · 按 R 再来一局',
+    ),
   );
 
   const rows = el('div', 'over-rows');
@@ -256,7 +273,8 @@ function showGameOver(r: GameOverResult) {
 
   if (r.leaderboard.length) {
     const lb = el('div', 'over-lb');
-    lb.appendChild(el('h3', '', `TOP 5 · ${r.game === 'pong' ? 'NEON PONG' : 'BYTE SNAKE'}`));
+    const gameLabel = r.game === 'pong' ? 'NEON PONG' : r.game === 'breakout' ? 'PIXEL BREAKOUT' : 'BYTE SNAKE';
+    lb.appendChild(el('h3', '', `TOP 5 · ${gameLabel}`));
     const ol = document.createElement('ol');
     ol.className = 'board-list';
     r.leaderboard.slice(0, 5).forEach((e) => {
@@ -334,6 +352,7 @@ net.on('welcome', (m) => {
   pongState = null;
   pongPrev = null;
   snakeState = null;
+  breakoutState = null;
   gameOverResult = null;
 
   whoEl.textContent = `@${m.name}`;
@@ -387,6 +406,7 @@ net.on('room', (m) => {
     pongState = null;
     pongPrev = null;
     snakeState = null;
+    breakoutState = null;
     cdEl.classList.add('hidden');
   }
   if (m.room.status !== 'over') {
@@ -414,8 +434,10 @@ net.on('game', (m) => {
         : null;
     pongState = next;
     pongRecvAt = performance.now();
-  } else {
+  } else if (m.game === 'snake') {
     snakeState = m.state as SnakeState;
+  } else {
+    breakoutState = m.state as BreakoutState;
   }
   if (scene !== 'game') setScene('game');
   cdEl.classList.add('hidden');
@@ -444,6 +466,7 @@ net.on('leftRoom', () => {
   pongState = null;
   pongPrev = null;
   snakeState = null;
+  breakoutState = null;
   gameOverResult = null;
   roomHudEl.classList.add('hidden');
   overEl.classList.add('hidden');
@@ -527,6 +550,7 @@ function leaveRoom() {
   pongState = null;
   pongPrev = null;
   snakeState = null;
+  breakoutState = null;
   gameOverResult = null;
   roomHudEl.classList.add('hidden');
   overEl.classList.add('hidden');
@@ -540,6 +564,33 @@ function sendPongInput() {
   const down = pongHeld.has('down');
   const dir: Dir | null = up && !down ? 'up' : down && !up ? 'down' : null;
   net.send({ t: 'gameInput', input: dir });
+}
+
+function sendBreakoutInput() {
+  if (!roomView || roomView.status !== 'playing' || roomView.yourSeat < 0) return;
+  const left = breakoutHeld.has('left');
+  const right = breakoutHeld.has('right');
+  const dir: Dir | null = left && !right ? 'left' : right && !left ? 'right' : null;
+  net.send({ t: 'gameInput', input: dir });
+}
+
+/** 触屏摇杆在游戏中同样可用：Pong 上下、Breakout 左右、Snake 转向 */
+function applyTouchGameDir(dir: Dir | null) {
+  if (scene !== 'game' || !gameKind) return;
+  if (dir === lastTouchGameDir) return;
+  lastTouchGameDir = dir;
+
+  if (gameKind === 'pong') {
+    pongHeld.clear();
+    if (dir === 'up' || dir === 'down') pongHeld.add(dir);
+    sendPongInput();
+  } else if (gameKind === 'breakout') {
+    breakoutHeld.clear();
+    if (dir === 'left' || dir === 'right') breakoutHeld.add(dir);
+    sendBreakoutInput();
+  } else if (gameKind === 'snake' && dir) {
+    net.send({ t: 'gameInput', input: dir });
+  }
 }
 
 window.addEventListener('keydown', (e) => {
@@ -599,6 +650,10 @@ window.addEventListener('keydown', (e) => {
     if (gameKind === 'pong') {
       pongHeld.add(d);
       sendPongInput();
+    } else if (gameKind === 'breakout') {
+      if (d !== 'left' && d !== 'right') return;
+      breakoutHeld.add(d);
+      sendBreakoutInput();
     } else if (gameKind === 'snake' && !e.repeat) {
       net.send({ t: 'gameInput', input: d });
       sfx.blip();
@@ -613,12 +668,16 @@ window.addEventListener('keyup', (e) => {
   if (scene === 'game' && gameKind === 'pong') {
     pongHeld.delete(d);
     sendPongInput();
+  } else if (scene === 'game' && gameKind === 'breakout') {
+    breakoutHeld.delete(d);
+    sendBreakoutInput();
   }
 });
 
 window.addEventListener('blur', () => {
   held.clear();
   pongHeld.clear();
+  breakoutHeld.clear();
   if (scene === 'hall') net.send({ t: 'move', dir: null });
   lastSentDir = null;
 });
@@ -668,6 +727,7 @@ if (isTouch) {
     } else {
       touchDir = null;
     }
+    applyTouchGameDir(touchDir);
   };
 
   stick.addEventListener('pointerdown', (e) => {
@@ -682,6 +742,7 @@ if (isTouch) {
     if (stickPointer !== e.pointerId) return;
     stickPointer = null;
     touchDir = null;
+    applyTouchGameDir(null);
     knob.style.transform = 'translate(0px, 0px)';
   };
   stick.addEventListener('pointerup', endStick);
@@ -771,6 +832,10 @@ function drawGame(now: number, time: number) {
   }
   if (gameKind === 'snake' && snakeState) {
     drawSnake(ctx, snakeState, seats, time);
+    return;
+  }
+  if (gameKind === 'breakout' && breakoutState) {
+    drawBreakout(ctx, breakoutState, seats, time);
     return;
   }
   ctx.fillStyle = '#05010b';

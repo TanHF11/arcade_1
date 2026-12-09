@@ -244,7 +244,7 @@ function drawDust(ctx: CanvasRenderingContext2D, time: number) {
 
 function drawCabinetScreen(
   ctx: CanvasRenderingContext2D,
-  game: 'pong' | 'snake',
+  game: 'pong' | 'snake' | 'breakout',
   x: number,
   y: number,
   w: number,
@@ -298,7 +298,7 @@ function drawCabinetScreen(
     ctx.arc(bx, by, 1.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.shadowBlur = 0;
-  } else {
+  } else if (game === 'snake') {
     for (let i = 5; i >= 0; i--) {
       const px = x + 5 + ((time * 22 + i * 7) % (w - 10));
       const py = y + h / 2 + Math.sin(time * 2 + i * 0.8) * (h * 0.3);
@@ -312,6 +312,30 @@ function drawCabinetScreen(
     ctx.beginPath();
     ctx.arc(fx, fy, 1.8 + Math.sin(time * 8) * 0.5, 0, Math.PI * 2);
     ctx.fill();
+  } else {
+    // 迷你打砖块
+    const cols = 4;
+    const rows = 3;
+    const bw = (w - 16) / cols - 2;
+    const bh = 3;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        ctx.fillStyle = hsl([320, 186, 52][r], 90, 58, 0.9);
+        ctx.fillRect(x + 8 + c * (bw + 2), y + 6 + r * (bh + 3), bw, bh);
+      }
+    }
+    const bx = x + 6 + ((Math.sin(time * 2.6) + 1) / 2) * (w - 12);
+    const by = y + 18 + ((Math.cos(time * 1.9) + 1) / 2) * (h - 30);
+    ctx.fillStyle = '#fff';
+    ctx.shadowColor = '#fff';
+    ctx.shadowBlur = 5;
+    ctx.beginPath();
+    ctx.arc(bx, by, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    const paddleX = x + 6 + ((Math.sin(time * 1.7) + 1) / 2) * (w - 20);
+    ctx.fillStyle = hsl(42, 95, 65);
+    ctx.fillRect(paddleX, y + h - 7, 8, 2);
   }
   ctx.restore();
 }

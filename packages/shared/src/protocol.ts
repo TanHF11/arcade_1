@@ -1,4 +1,5 @@
 import type { Dir, GameId } from './constants';
+import type { BreakoutState } from './games/breakout';
 import type { PongState } from './games/pong';
 import type { SnakeState } from './games/snake';
 
@@ -84,7 +85,7 @@ export type S2C =
   | { t: 'hall'; snap: HallSnapshot }
   | { t: 'room'; room: RoomView }
   | { t: 'countdown'; sec: number }
-  | { t: 'game'; game: GameId; state: PongState | SnakeState; tick: number }
+  | { t: 'game'; game: GameId; state: PongState | SnakeState | BreakoutState; tick: number }
   | { t: 'gameOver'; result: GameOverResult }
   | { t: 'leftRoom' }
   | { t: 'leaderboard'; game: GameId; entries: LeaderboardEntry[] }
@@ -92,7 +93,7 @@ export type S2C =
   | { t: 'pong'; at: number };
 
 export function isGameId(v: unknown): v is GameId {
-  return v === 'pong' || v === 'snake';
+  return v === 'pong' || v === 'snake' || v === 'breakout';
 }
 
 export function isDir(v: unknown): v is Dir {

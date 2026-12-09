@@ -289,6 +289,40 @@ async function main() {
   await delay(400);
   await shot('10-snake-input');
 
+  // 9. 离开贪吃蛇，走到 PIXEL BREAKOUT
+  await key('Escape', 'Escape', 27, 40);
+  await waitFor('返回大厅', `window.__arcadeDebug.scene === 'hall'`);
+  await delay(300);
+  await key('ArrowRight', 'ArrowRight', 39, 900);
+  await key('ArrowUp', 'ArrowUp', 38, 500);
+  await delay(300);
+  let dbg6 = await evaluate('window.__arcadeDebug');
+  if (dbg6.target !== 'breakout-a') {
+    const dx = 560 - dbg6.x;
+    if (Math.abs(dx) > 16) {
+      const ms = Math.min(500, (Math.abs(dx) / 185) * 1000);
+      if (dx > 0) await key('ArrowRight', 'ArrowRight', 39, ms);
+      else await key('ArrowLeft', 'ArrowLeft', 37, ms);
+    }
+    await delay(250);
+    dbg6 = await evaluate('window.__arcadeDebug');
+  }
+  assert(dbg6.target === 'breakout-a', `走到打砖块机台 (${dbg6.target})`);
+  await key('e', 'KeyE', 69, 60);
+  await waitFor(
+    '打砖块开局',
+    `window.__arcadeDebug.game === 'breakout' && window.__arcadeDebug.tick > 0`,
+    16000,
+  );
+  await delay(600);
+  const dbg7 = await evaluate('window.__arcadeDebug');
+  assert(dbg7.room === 'playing', '打砖块对局进行中');
+  await shot('11-breakout');
+
+  await key('ArrowLeft', 'ArrowLeft', 37, 400);
+  await delay(300);
+  await shot('12-breakout-input');
+
   assert(errors.length === 0, `无前端运行时错误${errors.length ? ': ' + errors.join(' | ') : ''}`);
 
   cdp.ws.close();
