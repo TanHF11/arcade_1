@@ -31,6 +31,48 @@ npm start
 
 要求 Node >= 20。首次进入输入昵称即可，服务端会签发匿名 token 存在 localStorage。
 
+## 局域网 / 手机访问
+
+服务端监听所有网卡，同一 Wi-Fi 下的其他电脑或手机可以直接访问：
+
+```bash
+# 生产模式（推荐，单端口）
+npm run build
+npm start
+# 其他设备打开 http://<本机局域网IP>:3001
+
+# 开发模式（Vite 已开启 host）
+npm run dev
+# 其他设备打开 http://<本机局域网IP>:5173
+```
+
+查看本机局域网 IP：
+
+```powershell
+ipconfig
+# 找无线局域网适配器 WLAN 的 IPv4 地址，例如 192.168.1.23
+```
+
+启动时服务端也会直接打印所有可用地址，例如：
+
+```
+[8-BIT 夜厅] LAN: http://192.168.1.23:3001  (WLAN)
+```
+
+访问不了时依次检查：
+
+1. Windows 防火墙是否允许 Node.js 入站（首次运行会弹窗，选择「允许专用/公用网络」）
+2. 当前网络是否被系统识别为「公用网络」——公用网络默认拦截入站，可把 Wi-Fi 设为专用网络
+3. 路由器 / 手机热点是否开启了 AP 隔离（隔离模式下设备之间不能互访）
+4. 公司/酒店 Wi-Fi 常会拦截设备互访，换一个网络或用手机热点
+
+也可以用管理员 PowerShell 直接放行端口：
+
+```powershell
+netsh advfirewall firewall add rule name="8-BIT Arcade 3001" dir=in action=allow protocol=TCP localport=3001
+netsh advfirewall firewall add rule name="8-BIT Arcade 5173" dir=in action=allow protocol=TCP localport=5173
+```
+
 ## 玩法
 
 | 操作 | 说明 |

@@ -1,5 +1,6 @@
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
@@ -394,5 +395,11 @@ wss.on('connection', (ws) => {
 
 server.listen(PORT, () => {
   console.log(`[8-BIT 夜厅] server listening on http://localhost:${PORT}`);
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const net of list ?? []) {
+      if (net.family !== 'IPv4' || net.internal) continue;
+      console.log(`[8-BIT 夜厅] LAN: http://${net.address}:${PORT}  (${name})`);
+    }
+  }
   console.log(`[8-BIT 夜厅] client dist: ${CLIENT_DIST}`);
 });
