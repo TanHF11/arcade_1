@@ -13,7 +13,15 @@ const VW = 480;
 const VH = 270;
 
 export interface HallView {
-  me: { id: string; name: string; hue: number; x: number; y: number; dir: Dir | null };
+  me: {
+    id: string;
+    name: string;
+    hue: number;
+    x: number;
+    y: number;
+    dir: Dir | null;
+    emote?: string | null;
+  };
   remote: Map<string, HallPlayerView>;
   cabinets: Map<string, CabinetStatus>;
   targetId: string | null;
@@ -551,7 +559,14 @@ export function drawHall(ctx: CanvasRenderingContext2D, v: HallView) {
   }
   if (v.showLocal !== false) {
     list.push({
-      p: { x: v.me.x, y: v.me.y, dir: v.me.dir ?? 'down', hue: v.me.hue, name: v.me.name, emote: null },
+      p: {
+        x: v.me.x,
+        y: v.me.y,
+        dir: v.me.dir ?? 'down',
+        hue: v.me.hue,
+        name: v.me.name,
+        emote: v.me.emote ?? null,
+      },
       isLocal: true,
     });
   }

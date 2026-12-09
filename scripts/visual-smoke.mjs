@@ -252,14 +252,27 @@ async function main() {
   await key('Escape', 'Escape', 27, 40);
 
   // 7. 表情
-  await key('1', 'Digit1', 49, 40);
-  await delay(300);
+  await key('3', 'Digit3', 51, 40);
+  await waitFor('本地表情出现', `window.__arcadeDebug.emote === '♪'`, 3000);
+  const emoteNow = await evaluate('window.__arcadeDebug.emote');
+  assert(emoteNow === '♪', '按 3 显示 ♪ 表情气泡');
   await shot('08-emote');
+  await waitFor('表情自动消失', `window.__arcadeDebug.emote === null`, 6000);
 
   // 8. 走到 BYTE SNAKE 并开局
-  await key('ArrowDown', 'ArrowDown', 40, 500);
+  await key('ArrowDown', 'ArrowDown', 40, 600);
   await delay(300);
-  const dbg4 = await evaluate('window.__arcadeDebug');
+  let dbg4 = await evaluate('window.__arcadeDebug');
+  if (dbg4.target !== 'snake-a') {
+    const dx = 414 - dbg4.x;
+    if (Math.abs(dx) > 16) {
+      const ms = Math.min(500, (Math.abs(dx) / 185) * 1000);
+      if (dx > 0) await key('ArrowRight', 'ArrowRight', 39, ms);
+      else await key('ArrowLeft', 'ArrowLeft', 37, ms);
+    }
+    await delay(250);
+    dbg4 = await evaluate('window.__arcadeDebug');
+  }
   assert(dbg4.target === 'snake-a', `走到贪吃蛇机台 (${dbg4.target})`);
   await key('e', 'KeyE', 69, 60);
   await waitFor(

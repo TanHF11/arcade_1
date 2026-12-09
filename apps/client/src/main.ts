@@ -294,6 +294,8 @@ function startConnect() {
   localStorage.setItem('arcade-name', name);
   nameInput.value = name;
   sfx.unlock();
+  // 避免输入框保留焦点吞掉后续键盘操作
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   btnEnter.disabled = true;
   btnEnter.textContent = 'CONNECTING…';
   net.connect(name);
@@ -346,6 +348,7 @@ net.on('welcome', (m) => {
   btnEnter.disabled = false;
   btnEnter.textContent = '投币进入';
   startPing();
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 
   if (m.room) {
     // 断线重连：回到原房间与原座位
@@ -808,7 +811,7 @@ function frame(now: number) {
   if (scene === 'hall') {
     updateHall(dt, now);
     drawHall(ctx, {
-      me: local,
+      me: { ...local, emote: buffer.latest(local.id)?.emote ?? null },
       remote: buffer.sample(),
       cabinets: cabinetStatus,
       targetId,
@@ -828,6 +831,7 @@ function frame(now: number) {
     tick: lastGameTick,
     target: targetId,
     online: onlineEl.textContent,
+    emote: buffer.latest(local.id)?.emote ?? null,
     x: local.x,
     y: local.y,
   };

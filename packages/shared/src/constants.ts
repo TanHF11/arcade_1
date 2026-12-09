@@ -9,7 +9,7 @@ export const PLAYER_RADIUS = 7;
 export const HALL_TICK_HZ = 15;
 export const HALL_TICK_MS = 1000 / HALL_TICK_HZ;
 
-export const INTERACT_RANGE = 88;
+export const INTERACT_RANGE = 100;
 
 export const SPAWN = { x: WORLD.w / 2, y: WORLD.h / 2 };
 
