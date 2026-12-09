@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>8-BIT 夜厅 · MULTIPLAYER ARCADE</title>
+    <meta name="theme-color" content="#070310" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="game" width="480" height="270"></canvas>
+      <div id="crt"></div>
+    </div>
+
+    <div id="hud" class="hidden">
+      <div class="hud-group">
+        <span class="status-dot"></span>
+        <span id="online-count">0</span>
+        <span class="hud-label">ONLINE</span>
+        <span id="who" class="who"></span>
+      </div>
+      <div class="hud-group">
+        <button id="btn-sound" class="hud-btn">SOUND: ON</button>
+        <button id="btn-board" class="hud-btn">RANK [L]</button>
+        <button id="btn-help" class="hud-btn">?</button>
+      </div>
+    </div>
+
+    <div id="prompt" class="hidden"></div>
+    <div id="hint" class="hidden">
+      <span class="key">WASD</span> 移动 · 走近机台按 <span class="key">E</span> 投币 · <span class="key">L</span>
+      排行榜 · <span class="key">1-5</span> 表情
+    </div>
+    <div id="toast" class="hidden"></div>
+    <div id="room-hud" class="hidden"></div>
+    <div id="countdown" class="hidden"></div>
+
+    <div id="touch-controls" class="hidden">
+      <div id="stick"><div id="stick-knob"></div></div>
+      <div class="touch-right">
+        <button id="touch-emote">♪</button>
+        <button id="touch-action">E</button>
+        <button id="touch-back">ESC</button>
+      </div>
+    </div>
+
+    <div id="menu" class="screen">
+      <div class="panel menu-panel">
+        <div class="kicker">MULTIPLAYER PIXEL ARCADE</div>
+        <h1>8-BIT<span>夜厅</span></h1>
+        <div class="sub">霓虹街机厅 · 24 小时营业</div>
+        <div class="coin-row">INSERT COIN</div>
+        <label class="field-label" for="name-input">你的昵称</label>
+        <input id="name-input" maxlength="12" autocomplete="off" spellcheck="false" placeholder="PLAYER ONE" />
+        <button id="btn-enter" class="primary">投币进入</button>
+        <div class="menu-help">
+          <p><b>WASD / 方向键</b> 走动 · <b>E</b> 投币 · <b>L</b> 排行榜 · <b>ESC</b> 离开机台</p>
+          <p class="dim">走近机台才能投币。无人时会有 CPU 补位。</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="board" class="screen hidden">
+      <div class="panel board-panel">
+        <div class="panel-head">
+          <h2>最高分榜</h2>
+          <button id="btn-board-close" class="ghost">关闭 [L]</button>
+        </div>
+        <div class="tabs">
+          <button class="tab active" data-game="pong">NEON PONG</button>
+          <button class="tab" data-game="snake">BYTE SNAKE</button>
+        </div>
+        <ol id="board-list" class="board-list"></ol>
+      </div>
+    </div>
+
+    <div id="gameover" class="screen hidden">
+      <div class="panel over-panel" id="over-content"></div>
+    </div>
+
+    <div id="help" class="screen hidden">
+      <div class="panel help-panel">
+        <div class="panel-head">
+          <h2>操作说明</h2>
+          <button id="btn-help-close" class="ghost">关闭</button>
+        </div>
+        <ul>
+          <li><b>WASD / 方向键</b> 在大厅里走动</li>
+          <li><b>E</b> 走近机台后投币进入</li>
+          <li><b>ESC</b> 离开机台 / 关闭面板</li>
+          <li><b>L</b> 打开最高分榜</li>
+          <li><b>1 ~ 5</b> 发送表情</li>
+          <li><b>NEON PONG</b> 上/下移动球拍，先得 7 分获胜</li>
+          <li><b>BYTE SNAKE</b> 方向键转向，撞墙或撞蛇身出局，最后存活者获胜</li>
+        </ul>
+        <p class="dim">支持手机：左下摇杆移动，右下按钮互动。</p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

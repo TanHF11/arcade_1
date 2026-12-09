@@ -1,0 +1,27 @@
+{
+  "name": "arcade-8bit",
+  "private": true,
+  "version": "0.1.0",
+  "description": "8-BIT 夜厅 — 多人联机像素街机厅",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,client -c cyan,magenta \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "npm run dev -w @arcade/server",
+    "dev:client": "npm run dev -w @arcade/client",
+    "build": "npm run build -w @arcade/client",
+    "start": "npm run start -w @arcade/server",
+    "typecheck": "tsc -p apps/server/tsconfig.json --noEmit && tsc -p apps/client/tsconfig.json --noEmit",
+    "smoke:protocol": "node scripts/protocol-smoke.mjs",
+    "smoke:full": "node scripts/pong-full-match.mjs",
+    "smoke:visual": "node scripts/visual-smoke.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
